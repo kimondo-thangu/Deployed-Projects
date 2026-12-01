@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hospital Management System</title>
+<meta name="theme-color" content="#0a2548">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #04070d; color: #e6edf7; font-family: "Segoe UI", "Noto Sans", sans-serif; }
+  #bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: #070d19; border-bottom: 1px solid #16243d; }
+  #bar h1 { font-size: 1.05rem; margin: 0 auto 0 0; }
+  button, a.btn { background: #0f1c33; color: #e6edf7; border: 1px solid #1e3050; border-radius: 8px; padding: 9px 14px; font: inherit; text-decoration: none; cursor: pointer; }
+  button.primary { background: #2563eb; border-color: #3b82f6; font-weight: 600; }
+  button[hidden], a.btn[hidden] { display: none; }
+  #hint { font-size: .85rem; color: #8fa3c4; padding: 6px 16px; }
+  #screen { position: absolute; inset: 56px 0 0 0; }
+  #status { position: absolute; inset: 56px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; }
+  #status progress { width: min(360px, 80vw); }
+  dialog { background: #09111f; color: #e6edf7; border: 1px solid #16345e; border-radius: 12px; max-width: 520px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog a { color: #7dd3fc; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <h1>Hospital Management System</h1>
+  <button id="installBtn" class="primary" hidden>Install on this device</button>
+  <button id="moreBtn">Other ways to install</button>
+</div>
+<div id="hint" hidden></div>
+
+<div id="status"><div id="statusText">Loading the program...</div><progress id="progress" max="100" value="0"></progress></div>
+<div id="screen"></div>
+
+<dialog id="moreDialog">
+  <h2>Install the program</h2>
+  <p><b>Windows / Mac / Linux (Chrome, Edge):</b> press <i>Install on this device</i> above, or the install icon in the address bar.</p>
+  <p><b>Android (Chrome):</b> press <i>Install on this device</i>, or the browser menu &rarr; <i>Install app</i> / <i>Add to Home screen</i>.</p>
+  <p><b>iPhone / iPad (Safari):</b> Share &rarr; <i>Add to Home Screen</i>.</p>
+  <p>Full installers (they do not need a browser):</p>
+  <p>
+    <a class="btn" href="downloads/HospitalCore-setup.exe" download>Windows installer</a>
+    <a class="btn" href="downloads/HospitalCore.apk" download>Android app (.apk)</a>
+  </p>
+  <p style="font-size:.85rem;color:#8fa3c4">If a download says "not found", the administrator has not copied that file to the <code>downloads</code> folder yet.</p>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+
+<script>
+// ---------- install button ----------
+let deferred = null;
+const installBtn = document.getElementById("installBtn");
+const hint = document.getElementById("hint");
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; installBtn.hidden = false; });
+installBtn.addEventListener("click", async () => {
+  if (!deferred) return;
+  deferred.prompt();
+  await deferred.userChoice;
+  deferred = null;
+  installBtn.hidden = true;
+});
+window.addEventListener("appinstalled", () => { installBtn.hidden = true; hint.hidden = false; hint.textContent = "Installed. You can open it from your apps list."; });
+document.getElementById("moreBtn").addEventListener("click", () => document.getElementById("moreDialog").showModal());
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if (isIos && !standalone) { hint.hidden = false; hint.textContent = "To install on iPhone / iPad: Share, then Add to Home Screen."; }
+if (standalone) document.getElementById("bar").style.display = "none";
+
+// ---------- service worker (installable + works offline) ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js").catch((e) => console.warn("service worker:", e));
+
+// ---------- start the Qt for WebAssembly program ----------
+// Build it with Qt for WebAssembly (see deploy/README-deploy.txt) and copy HospitalCore.js, HospitalCore.wasm,
+// qtloader.js (and HospitalCore.worker.js if it exists) into this folder.
+const statusBox = document.getElementById("status"), statusText = document.getElementById("statusText"), bar = document.getElementById("progress");
+function failed(message) { statusText.textContent = message; bar.hidden = true; }
+function start() {
+  if (typeof qtLoad !== "function" || typeof HospitalCore_entry !== "function") {
+    failed("The web build of the program has not been copied here yet (HospitalCore.js and qtloader.js are missing).");
+    return;
+  }
+  qtLoad({
+    qt: {
+      entryFunction: HospitalCore_entry,
+      containerElements: [document.getElementById("screen")],
+      onLoaded: () => { statusBox.hidden = true; },
+      onExit: (data) => failed("The program stopped" + (data && data.text ? ": " + data.text : "") + ". Reload the page to start it again."),
+      onError: (error) => failed("The program could not start: " + error)
+    }
+  });
+}
+function load(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.body.appendChild(s); }); }
+load("qtloader.js").then(() => load("HospitalCore.js")).then(start).catch(() => start());
+</script>
+</body>
+</html>
