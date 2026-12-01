@@ -1,6 +1,6 @@
 // Makes the web version installable and lets it start without a network connection.
 // Change CACHE_VERSION every time you publish a new build so that users get the update.
-const CACHE_VERSION = "hms-7";
+const CACHE_VERSION = "hms-8";
 const SHELL = [
   "./", "./index.html", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png", "./icons/apple-touch-icon.png"
